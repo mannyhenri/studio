@@ -1501,12 +1501,21 @@ async function loadChars() { try { S.chars = await api("/studio/api/characters" 
 async function pageCharacters(main) {
   const p = h(`<div class="page"><div class="eyebrow">Pre-production · Design</div><h1>Characters</h1>
     <p class="muted" style="max-width:640px">A character is a face, a look and (for shots) a voice. Pick one in Create and it goes into the prompt, the reference image and the voice slot for you.</p>
+    <input type="text" id="cq" class="search" placeholder="Find a character" style="margin-top:18px">
     <div class="cgrid" id="cg" style="margin-top:22px"></div></div>`);
   main.append(p);
   await loadChars();
   const g = $("#cg", p);
   const nc = h(`<div class="ccard newcard"><div class="plus">+</div><h3>New character</h3><span class="hint">Face, look and voice</span></div>`);
   nc.onclick = () => editChar(null); g.append(nc);
+  const none = h(`<div class="empty hidden">No character matches</div>`); g.append(none);
+  const cards = [];
+  // Find a character: the name contains what's typed, any case; the New character card always stays
+  $("#cq", p).oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    cards.forEach(([c, el]) => el.classList.toggle("hidden", !!q && !(c.name || "").toLowerCase().includes(q)));
+    none.classList.toggle("hidden", !q || cards.some(([, el]) => !el.classList.contains("hidden")));
+  };
   S.chars.forEach(c => {
     const el = h(`<div class="ccard"><div class="face" style="${c.face ? `background-image:url('${inputUrl(c.face)}')` : ""}">${c.face ? "" : `<div class="noface">${esc(c.name[0] || "?")}</div>`}</div>
       <div class="body"><h3>${esc(c.name)}</h3><p>${esc(charLook(c) || "No description yet")}</p>
@@ -1516,7 +1525,7 @@ async function pageCharacters(main) {
       const k = S.apps.findIndex(a => a.kind === b.dataset.a); if (k < 0) return;
       selectCharacter(S.apps[k], c); openApp(k);
     });
-    g.append(el);
+    g.append(el); cards.push([c, el]);
   });
 }
 function editChar(c, after) {
