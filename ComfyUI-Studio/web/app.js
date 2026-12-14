@@ -901,18 +901,40 @@ function tile(it, list) {
 }
 async function pageGallery(main) {
   const p = h(`<div class="page"><div class="eyebrow">Library</div><h1>Gallery</h1>
-    <div class="filters"><input type="text" id="q" placeholder="Search prompts…" class="search"><div class="chips" id="kind"></div><select id="model"><option value="">Every model</option></select><span class="hint" id="cnt"></span><button class="btn sm" id="selbtn">☐ Select</button></div>
+    <div class="filters"><input type="text" id="q" placeholder="Search prompts…" class="search"><div class="chips" id="kind"></div><select id="model"><option value="">Every model</option></select><select id="sort" title="Order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><span class="hint" id="cnt"></span><button class="btn sm" id="selbtn">☐ Select</button></div>
     <div class="selbar hidden" id="selbar"><b id="selcnt">0 selected</b><button class="ghost" id="selall">Select all shown</button><button class="ghost" id="selnone">Clear</button><span class="sp"></span><button class="btn danger" id="seltrash">🗑 Move to trash</button><button class="ghost" id="seldone">Done</button></div>
     <div class="grid" id="g"></div></div>`);
   main.append(p);
-  const items = await loadGallery(true);
+  // Newest first is the shared list other pages read too (S.gallery); Oldest first is fetched on its own, sorted by the
+  // server before its limit, so it reaches the oldest files of the whole library and never lands in S.gallery.
+  let order = store.get("gorder", "newest") === "oldest" ? "oldest" : "newest";
+  const fetchItems = async () => {
+    if (order !== "oldest") return loadGallery(true);
+    try { return await api("/studio/api/gallery" + (PQ() ? PQ() + "&" : "?") + "order=oldest"); } catch { return []; }
+  };
+  let items = await fetchItems();
   let kind = store.get("gkind", ""), model = "";
   const kinds = [["", "All"], ["image", "Pictures"], ["video", "Videos"], ["fav", "★ Favorites"]];
   let q = "";
   $("#q", p).oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
   kinds.forEach(([k, l]) => { const c = h(`<div class="chip ${k === kind ? "on" : ""}">${l}</div>`); c.onclick = () => { kind = k; store.set("gkind", k); $$("#kind .chip", p).forEach(x => x.classList.remove("on")); c.classList.add("on"); draw(); }; $("#kind", p).append(c); });
-  [...new Set(items.map(i => modelOf(i.filename)))].sort().forEach(m => $("#model", p).append(new Option(m, m)));
+  const fillModels = () => {
+    const sel = $("#model", p); sel.length = 1;
+    const ms = [...new Set(items.map(i => modelOf(i.filename)))].sort();
+    ms.forEach(m => sel.append(new Option(m, m)));
+    if (!ms.includes(model)) model = "";
+    sel.value = model;
+  };
+  fillModels();
   $("#model", p).onchange = e => { model = e.target.value; draw(); };
+  let sortTurn = 0;
+  $("#sort", p).value = order;
+  $("#sort", p).onchange = async e => {
+    order = e.target.value === "oldest" ? "oldest" : "newest"; store.set("gorder", order);
+    const turn = ++sortTurn, got = await fetchItems();
+    if (turn !== sortTurn) return;   // a later choice is already on its way
+    items = got; sel.clear(); fillModels(); draw(); if (selMode) selUpd();
+  };
   let selMode = false, shownNow = [];
   const sel = new Set();
   const selUpd = () => { $("#selcnt", p).textContent = sel.size + " selected"; $("#seltrash", p).disabled = !sel.size; };
