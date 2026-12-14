@@ -901,18 +901,47 @@ function tile(it, list) {
 }
 async function pageGallery(main) {
   const p = h(`<div class="page"><div class="eyebrow">Library</div><h1>Gallery</h1>
-    <div class="filters"><input type="text" id="q" placeholder="Search prompts…" class="search"><div class="chips" id="kind"></div><select id="model"><option value="">Every model</option></select><span class="hint" id="cnt"></span><button class="btn sm" id="selbtn">☐ Select</button></div>
+    <div class="filters"><input type="text" id="q" placeholder="Search prompts…" class="search"><div class="chips" id="kind"></div><select id="model"><option value="">Every model</option></select><select id="sort" title="Order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><span class="hint" id="cnt"></span><a href="javascript:void 0" class="pwlink hidden" id="clrf">Clear filters</a><button class="btn sm" id="selbtn">☐ Select</button></div>
     <div class="selbar hidden" id="selbar"><b id="selcnt">0 selected</b><button class="ghost" id="selall">Select all shown</button><button class="ghost" id="selnone">Clear</button><span class="sp"></span><button class="btn danger" id="seltrash">🗑 Move to trash</button><button class="ghost" id="seldone">Done</button></div>
     <div class="grid" id="g"></div></div>`);
   main.append(p);
-  const items = await loadGallery(true);
+  // Newest first is the shared list other pages read too (S.gallery); Oldest first is fetched on its own, sorted by the
+  // server before its limit, so it reaches the oldest files of the whole library and never lands in S.gallery.
+  let order = store.get("gorder", "newest") === "oldest" ? "oldest" : "newest";
+  const fetchItems = async () => {
+    if (order !== "oldest") return loadGallery(true);
+    try { return await api("/studio/api/gallery" + (PQ() ? PQ() + "&" : "?") + "order=oldest"); } catch { return []; }
+  };
+  let items = await fetchItems();
   let kind = store.get("gkind", ""), model = "";
   const kinds = [["", "All"], ["image", "Pictures"], ["video", "Videos"], ["fav", "★ Favorites"]];
   let q = "";
   $("#q", p).oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
   kinds.forEach(([k, l]) => { const c = h(`<div class="chip ${k === kind ? "on" : ""}">${l}</div>`); c.onclick = () => { kind = k; store.set("gkind", k); $$("#kind .chip", p).forEach(x => x.classList.remove("on")); c.classList.add("on"); draw(); }; $("#kind", p).append(c); });
-  [...new Set(items.map(i => modelOf(i.filename)))].sort().forEach(m => $("#model", p).append(new Option(m, m)));
+  const fillModels = () => {
+    const sel = $("#model", p); sel.length = 1;
+    const ms = [...new Set(items.map(i => modelOf(i.filename)))].sort();
+    ms.forEach(m => sel.append(new Option(m, m)));
+    if (!ms.includes(model)) model = "";
+    sel.value = model;
+  };
+  fillModels();
   $("#model", p).onchange = e => { model = e.target.value; draw(); };
+  // Clear filters: search, type and model back to everything at once; the sort order stays as it is
+  $("#clrf", p).onclick = () => {
+    q = ""; $("#q", p).value = "";
+    kind = ""; store.set("gkind", ""); $$("#kind .chip", p).forEach((x, i) => x.classList.toggle("on", kinds[i][0] === ""));
+    model = ""; $("#model", p).value = "";
+    draw();
+  };
+  let sortTurn = 0;
+  $("#sort", p).value = order;
+  $("#sort", p).onchange = async e => {
+    order = e.target.value === "oldest" ? "oldest" : "newest"; store.set("gorder", order);
+    const turn = ++sortTurn, got = await fetchItems();
+    if (turn !== sortTurn) return;   // a later choice is already on its way
+    items = got; sel.clear(); fillModels(); draw(); if (selMode) selUpd();
+  };
   let selMode = false, shownNow = [];
   const sel = new Set();
   const selUpd = () => { $("#selcnt", p).textContent = sel.size + " selected"; $("#seltrash", p).disabled = !sel.size; };
@@ -939,7 +968,9 @@ async function pageGallery(main) {
     const words = q.split(/\s+/).filter(Boolean);
     const list = items.filter(i => (!kind || (kind === "fav" ? i.fav : i.kind === kind)) && (!model || modelOf(i.filename) === model)
       && words.every(w => ((i.prompt || "") + " " + i.filename).toLowerCase().includes(w)));
-    $("#cnt", p).textContent = list.length + " items";
+    const narrowed = !!(q || kind || model);   // a filter is set, even one that matches everything
+    $("#cnt", p).textContent = narrowed ? `${list.length} of ${items.length} items` : `${items.length} items`;
+    $("#clrf", p).classList.toggle("hidden", !narrowed);
     if (!list.length) g.append(h(`<div class="empty">Nothing here yet.</div>`));
     const shown = list.slice(0, 300); shownNow = shown;
     shown.forEach(it => {
@@ -1470,12 +1501,21 @@ async function loadChars() { try { S.chars = await api("/studio/api/characters" 
 async function pageCharacters(main) {
   const p = h(`<div class="page"><div class="eyebrow">Pre-production · Design</div><h1>Characters</h1>
     <p class="muted" style="max-width:640px">A character is a face, a look and (for shots) a voice. Pick one in Create and it goes into the prompt, the reference image and the voice slot for you.</p>
+    <input type="text" id="cq" class="search" placeholder="Find a character" style="margin-top:18px">
     <div class="cgrid" id="cg" style="margin-top:22px"></div></div>`);
   main.append(p);
   await loadChars();
   const g = $("#cg", p);
   const nc = h(`<div class="ccard newcard"><div class="plus">+</div><h3>New character</h3><span class="hint">Face, look and voice</span></div>`);
   nc.onclick = () => editChar(null); g.append(nc);
+  const none = h(`<div class="empty hidden">No character matches</div>`); g.append(none);
+  const cards = [];
+  // Find a character: the name contains what's typed, any case; the New character card always stays
+  $("#cq", p).oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    cards.forEach(([c, el]) => el.classList.toggle("hidden", !!q && !(c.name || "").toLowerCase().includes(q)));
+    none.classList.toggle("hidden", !q || cards.some(([, el]) => !el.classList.contains("hidden")));
+  };
   S.chars.forEach(c => {
     const el = h(`<div class="ccard"><div class="face" style="${c.face ? `background-image:url('${inputUrl(c.face)}')` : ""}">${c.face ? "" : `<div class="noface">${esc(c.name[0] || "?")}</div>`}</div>
       <div class="body"><h3>${esc(c.name)}</h3><p>${esc(charLook(c) || "No description yet")}</p>
@@ -1485,7 +1525,7 @@ async function pageCharacters(main) {
       const k = S.apps.findIndex(a => a.kind === b.dataset.a); if (k < 0) return;
       selectCharacter(S.apps[k], c); openApp(k);
     });
-    g.append(el);
+    g.append(el); cards.push([c, el]);
   });
 }
 function editChar(c, after) {

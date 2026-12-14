@@ -26,6 +26,9 @@ def bare(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(fc.os.path, "expanduser", lambda p: p.replace("~", str(tmp_path), 1))
     monkeypatch.setattr(fc.os.path, "isdir", lambda p, _real=os.path.isdir: _real(p) and (p.startswith(str(tmp_path)) or p == "/Applications"))
+    # nor a browser this computer really has installed (a Mac with Chrome in /Applications): only files made in tmp_path
+    # count, and the Linux snap the first test allows for
+    monkeypatch.setattr(fc.os.path, "isfile", lambda p, _real=os.path.isfile: _real(p) and (str(p).startswith(str(tmp_path)) or p == "/snap/bin/chromium"))
     return tmp_path
 
 

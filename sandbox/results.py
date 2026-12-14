@@ -15,7 +15,10 @@ UPSCALERS = ("SeedVR2", "Upscale", "ImageScaleBy", "LatentUpsampler")
 
 
 def ffmpeg():
-    return os.environ.get("FFMPEG_PATH") or shutil.which("ffmpeg") or "ffmpeg"
+    """FFMPEG_PATH, else one on the PATH, else the sandbox's own (.venv/ffmpeg, the imageio-ffmpeg build setup links),
+    so it is found however the tests are started."""
+    own = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".venv", "ffmpeg")
+    return os.environ.get("FFMPEG_PATH") or shutil.which("ffmpeg") or (own if os.path.isfile(own) else "ffmpeg")
 
 
 # ------------------------------------------------------------------ reading the graph

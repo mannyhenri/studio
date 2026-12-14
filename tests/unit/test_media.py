@@ -1,8 +1,8 @@
 """The sample media are what docs/sandbox.md says they are."""
-import subprocess
 import wave
 
 import make_media
+import probe
 import numpy as np
 from PIL import Image
 
@@ -10,8 +10,7 @@ from PIL import Image
 def test_sample_media(tmp_path):
     made = make_media.make_all(str(tmp_path))
     assert set(made) == {"street.mp4", "portrait.png", "theo.png", "chair.png", "song.wav", "take1.mp4", "take2.mp4", "take3.mp4"}
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration",
-                          "-of", "default=nw=1", str(tmp_path / "street.mp4")], capture_output=True, text=True).stdout
+    out = probe.text(tmp_path / "street.mp4")
     assert "width=1280" in out and "height=720" in out and "r_frame_rate=24/1" in out and "codec_type=audio" in out
     assert abs(float(out.split("duration=")[1].split()[0]) - 8.0) < 0.1
     for name in ("portrait.png", "chair.png", "theo.png"):

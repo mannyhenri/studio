@@ -684,7 +684,8 @@ def _load_favs():
         return set()
 
 
-def _scan_gallery(kind, limit, private=False):
+def _scan_gallery(kind, limit, private=False, oldest=False):
+    """The output folder's media, newest first (oldest first with oldest=True), sorted before the limit is applied."""
     root = _root(private)
     favs = _load_favs()
     pfx = "P:" if private else ""
@@ -705,7 +706,7 @@ def _scan_gallery(kind, limit, private=False):
             sub = "" if sub == "." else sub
             items.append({"filename": fn, "subfolder": sub, "kind": k, "mtime": st.st_mtime, "size": st.st_size,
                           "fav": f"{pfx}{sub}/{fn}" in favs, "_full": full, "private": private})
-    items.sort(key=lambda x: x["mtime"], reverse=True)
+    items.sort(key=lambda x: x["mtime"], reverse=not oldest)
     items = items[:limit]
     for it in items:
         pa, _wf, _sz = _read_meta(it.pop("_full"))
@@ -718,9 +719,10 @@ async def studio_gallery(request):
     kind = request.query.get("kind")
     limit = int(request.query.get("limit", "600"))
     private = _flag(request.query.get("private"))
+    oldest = request.query.get("order") == "oldest"   # anything else: newest first, as before
     if private:
         _need_private(request)
-    items = await asyncio.to_thread(_scan_gallery, kind, limit, private)
+    items = await asyncio.to_thread(_scan_gallery, kind, limit, private, oldest)
     return web.json_response(items)
 
 

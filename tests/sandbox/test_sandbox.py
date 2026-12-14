@@ -179,14 +179,13 @@ def test_demo_data(demo):
 
 
 def test_samples_are_small_and_clean():
-    import subprocess as sp
+    import probe
     samples = os.path.join(REPO, "sandbox", "samples")
     assert sum(os.path.getsize(os.path.join(samples, f)) for f in os.listdir(samples)) < 1_500_000
     for f in os.listdir(samples):
         p = os.path.join(samples, f)
         if f.endswith(".mp4"):
-            tags = sp.run(["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", p], capture_output=True, text=True).stdout
-            assert set(json.loads(tags).get("format", {}).get("tags", {})) <= {"major_brand", "minor_version", "compatible_brands", "encoder"}, f
+            assert set(probe.format_tags(p)) <= {"major_brand", "minor_version", "compatible_brands", "encoder"}, f
         else:
             from PIL import Image
             with Image.open(p) as im:
