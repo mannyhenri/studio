@@ -277,9 +277,9 @@ def _size(path):
             from PIL import Image
             with Image.open(path) as im:
                 return "%dx%d" % im.size
-        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
-                              "-of", "csv=p=0:s=x", path], capture_output=True, text=True).stdout.strip()
-        return out or "sound"
+        sys.path.insert(0, SANDBOX)
+        import probe
+        return probe.size(path) or "sound"
     except Exception:
         return "?"
 
@@ -355,7 +355,7 @@ SUITES = {"mcp": "Studio's MCP server (AI assistants)", "generators": "the AI to
 def cmd_test(suite, url=None, render=False):
     """One suite, each check by name: in sandboxes of its own (no GPU, nothing to set up), or with --url against a real,
     running Studio (its live checks; --render lets them render on its GPU too)."""
-    env = dict(os.environ)
+    env = tools_env()
     env.pop("STUDIO_TEST_URL", None)
     if url:
         url = url.rstrip("/")
@@ -389,9 +389,24 @@ def cmd_test(suite, url=None, render=False):
     sys.exit(code)
 
 
+def tools_env(env=None):
+    """The checks' environment: the sandbox's .venv/bin first on the PATH (its ffmpeg, ruff) and FFMPEG_PATH set, so they
+    find the same tools whether npm, a shell or another program started them."""
+    env = dict(os.environ if env is None else env)
+    env["PATH"] = os.pathsep.join([os.path.join(REPO, ".venv", "bin"), env.get("PATH", "")])
+    ff = os.path.join(REPO, ".venv", "ffmpeg")
+    if os.path.isfile(ff) and not env.get("FFMPEG_PATH"):
+        env["FFMPEG_PATH"] = ff
+    return env
+
+
 def cmd_check():
-    codes = [subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/unit", "tests/sandbox"], cwd=REPO).returncode,
-             subprocess.run([sys.executable, "-m", "ruff", "check", "."], cwd=REPO).returncode]
+    env = tools_env()
+    # in parallel (about 14 min one after the other): each test file stays in one worker, so a file's own sandbox and
+    # browser are started once; the sandboxes and browsers use free ports and folders of their own
+    workers = ["-n", str(min(8, os.cpu_count() or 1)), "--dist", "loadfile"]
+    codes = [subprocess.run([sys.executable, "-m", "pytest", "-q", *workers, "tests/unit", "tests/sandbox"], cwd=REPO, env=env).returncode,
+             subprocess.run([sys.executable, "-m", "ruff", "check", "."], cwd=REPO, env=env).returncode]
     sys.exit(max(codes))
 
 

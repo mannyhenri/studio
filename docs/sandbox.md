@@ -31,7 +31,7 @@ next free one and says which.
 | `npm run sandbox -- --no-open` | Without opening the browser (or set `SANDBOX_NO_BROWSER=1`) |
 | `npm run sandbox:jobs` | The jobs Studio sent, newest first: app, status, result files and sizes |
 | `npm run sandbox:last-job` | The last job: app, models, result size, prompt, node types |
-| `npm run sandbox:check` | `pytest tests/unit tests/sandbox` and `ruff check .` |
+| `npm run sandbox:check` | `pytest tests/unit tests/sandbox` (8 test files at a time) and `ruff check .` |
 | `npm run test:mcp` | The MCP server's checks, each by name (protocol, every tool called, a story to a film, HTTP, the page): about 4 min |
 | `npm run test:generators` | The AI tools' checks, each by name (every tool with every setting, outputs checked): about 4 min |
 | `python3 scripts/sandbox.py queue-bad` | Queues a job that needs a model the sandbox doesn't have: refused with ComfyUI's “Value not in list” |

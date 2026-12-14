@@ -2,12 +2,12 @@
 import os
 import subprocess
 
+import probe as media
 import results
 
 
 def probe(path):
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
-                          "-of", "default=nw=1", path], capture_output=True, text=True).stdout
+    out = media.text(path)
     return dict(line.split("=", 1) for line in out.split() if "=" in line), out
 
 
@@ -47,7 +47,7 @@ def test_video_length_and_latent_upsampler(tmp_path):
 
 def test_upscale_follows_the_resize_node(tmp_path):
     d = dirs(tmp_path)
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=gray:s=1280x720:d=1", "-y",
+    subprocess.run([results.ffmpeg(), "-loglevel", "error", "-f", "lavfi", "-i", "color=gray:s=1280x720:d=1", "-y",
                     os.path.join(d["input"], "clip.mp4")], check=True)
     p = {"1": {"class_type": "LoadVideo", "inputs": {"file": "clip.mp4"}},
          "2": {"class_type": "ResizeImageMaskNode", "inputs": {"input": ["1", 0], "resize_type": "scale shorter dimension",
