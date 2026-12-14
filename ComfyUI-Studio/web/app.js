@@ -901,7 +901,7 @@ function tile(it, list) {
 }
 async function pageGallery(main) {
   const p = h(`<div class="page"><div class="eyebrow">Library</div><h1>Gallery</h1>
-    <div class="filters"><input type="text" id="q" placeholder="Search prompts…" class="search"><div class="chips" id="kind"></div><select id="model"><option value="">Every model</option></select><select id="sort" title="Order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><span class="hint" id="cnt"></span><button class="btn sm" id="selbtn">☐ Select</button></div>
+    <div class="filters"><input type="text" id="q" placeholder="Search prompts…" class="search"><div class="chips" id="kind"></div><select id="model"><option value="">Every model</option></select><select id="sort" title="Order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><span class="hint" id="cnt"></span><a href="javascript:void 0" class="pwlink hidden" id="clrf">Clear filters</a><button class="btn sm" id="selbtn">☐ Select</button></div>
     <div class="selbar hidden" id="selbar"><b id="selcnt">0 selected</b><button class="ghost" id="selall">Select all shown</button><button class="ghost" id="selnone">Clear</button><span class="sp"></span><button class="btn danger" id="seltrash">🗑 Move to trash</button><button class="ghost" id="seldone">Done</button></div>
     <div class="grid" id="g"></div></div>`);
   main.append(p);
@@ -927,6 +927,13 @@ async function pageGallery(main) {
   };
   fillModels();
   $("#model", p).onchange = e => { model = e.target.value; draw(); };
+  // Clear filters: search, type and model back to everything at once; the sort order stays as it is
+  $("#clrf", p).onclick = () => {
+    q = ""; $("#q", p).value = "";
+    kind = ""; store.set("gkind", ""); $$("#kind .chip", p).forEach((x, i) => x.classList.toggle("on", kinds[i][0] === ""));
+    model = ""; $("#model", p).value = "";
+    draw();
+  };
   let sortTurn = 0;
   $("#sort", p).value = order;
   $("#sort", p).onchange = async e => {
@@ -961,7 +968,9 @@ async function pageGallery(main) {
     const words = q.split(/\s+/).filter(Boolean);
     const list = items.filter(i => (!kind || (kind === "fav" ? i.fav : i.kind === kind)) && (!model || modelOf(i.filename) === model)
       && words.every(w => ((i.prompt || "") + " " + i.filename).toLowerCase().includes(w)));
-    $("#cnt", p).textContent = list.length + " items";
+    const narrowed = !!(q || kind || model);   // a filter is set, even one that matches everything
+    $("#cnt", p).textContent = narrowed ? `${list.length} of ${items.length} items` : `${items.length} items`;
+    $("#clrf", p).classList.toggle("hidden", !narrowed);
     if (!list.length) g.append(h(`<div class="empty">Nothing here yet.</div>`));
     const shown = list.slice(0, 300); shownNow = shown;
     shown.forEach(it => {
