@@ -915,7 +915,8 @@ async function pageGallery(main) {
   let items = await fetchItems();
   let kind = store.get("gkind", ""), model = "";
   const kinds = [["", "All"], ["image", "Pictures"], ["video", "Videos"], ["fav", "★ Favorites"]];
-  let q = "";
+  // the box is on screen while the list loads: whatever was typed meanwhile is the search the list first shows
+  let q = $("#q", p).value.trim().toLowerCase();
   $("#q", p).oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
   kinds.forEach(([k, l]) => { const c = h(`<div class="chip ${k === kind ? "on" : ""}">${l}</div>`); c.onclick = () => { kind = k; store.set("gkind", k); $$("#kind .chip", p).forEach(x => x.classList.remove("on")); c.classList.add("on"); draw(); }; $("#kind", p).append(c); });
   const fillModels = () => {
