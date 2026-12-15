@@ -153,7 +153,10 @@ async function route() {
   (pages[page] || pageHome)(main, arg, sub);
   main.scrollTop = 0; window.scrollTo(0, 0);
 }
-window.addEventListener("hashchange", route);
+// until boot() has loaded what the pages read, an address change only moves the hash: boot's own route() then draws
+// the page once, for the address it has by then (two renders would leave the person typing into a page that is replaced)
+let booted = false;
+window.addEventListener("hashchange", () => { if (booted) route(); });
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#bmore")) moreMenu(); });
 
 let SR = null;                                   // screenplay/rules.js, loaded at boot
@@ -4837,7 +4840,7 @@ async function checkUnfinished() {
   loadWorkers().then(pollRemote); setInterval(pollRemote, 3000); setInterval(loadWorkers, 60000);
   setInterval(serverProgress, 3000);
   loadSchedule(); setInterval(loadSchedule, 30000);
-  route();
+  booted = true; route();
   setTimeout(checkUnfinished, 1500);
 })();
 })();
