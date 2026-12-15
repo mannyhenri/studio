@@ -138,8 +138,12 @@ def _save_job(item, status, outputs, error=None):
            "outputs": outputs, "error": error, "prompt": prompt,
            "extra_data": {k: v for k, v in (extra or {}).items() if k != "extra_pnginfo"}}
     os.makedirs(STATE["jobs_dir"], exist_ok=True)
-    with open(os.path.join(STATE["jobs_dir"], f"{int(number):06d}-{pid}.json"), "w", encoding="utf-8") as f:
+    # written whole, then renamed into place: whoever reads the jobs folder sees the record complete or not at all
+    name = f"{int(number):06d}-{pid}.json"
+    tmp = os.path.join(STATE["jobs_dir"], f".{name}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rec, f, indent=1)
+    os.replace(tmp, os.path.join(STATE["jobs_dir"], name))
 
 
 async def render_loop(ps):
@@ -193,8 +197,9 @@ async def render_loop(ps):
             ps.interrupted.discard(pid)
         q.task_done(idx, {"outputs": outputs, "meta": {k: {"node_id": k, "display_node": k} for k in outputs}},
                     {"status_str": status, "completed": status == "success", "messages": msgs})
-        await ps.send_json("executing", {"node": None, "prompt_id": pid}, sid)
+        # the job's record is on disk before the job is announced as finished
         await asyncio.to_thread(_save_job, item, status, outputs, error)
+        await ps.send_json("executing", {"node": None, "prompt_id": pid}, sid)
 
 
 # ------------------------------------------------------------------ ComfyUI's routes
